@@ -42,21 +42,18 @@ jobs:
             # candidate checkout in the same disposable bucket directory.
             git clone -q -- $env:GITHUB_WORKSPACE $bucket
             if ($LASTEXITCODE -ne 0) { throw 'Could not clone the candidate bucket' }
-            git -C $bucket switch --create candidate
-            if ($LASTEXITCODE -ne 0) { throw 'Could not create the candidate branch' }
           }
           if (!(Test-Path -LiteralPath (Join-Path $bucket 'bucket/podlord.json'))) {
             throw 'Could not open the tested revision in Scoop'
           }
-          # Keep the candidate revision fixed for the duration of this test.
-          scoop config update_interval 999999
       - name: Exercise the installed release executables
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           foreach ($app in @('podlord', 'squadspeak')) {
             $manifest = Get-Content -Raw "bucket/$app.json" | ConvertFrom-Json
-            scoop install "nanonative/$app"
+            # Keep the candidate revision fixed for the duration of this test.
+            scoop install --no-update-scoop "nanonative/$app"
             if ($LASTEXITCODE -ne 0) { throw "Scoop install failed for $app" }
             $directory = Join-Path $env:SCOOP "apps/$app/current"
             $exe = Join-Path $directory $manifest.architecture.'64bit'.shortcuts[0][0]
