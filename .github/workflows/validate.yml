@@ -1,0 +1,85 @@
+name: Validate Scoop packages
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: Install and remove both apps
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Scoop and add the candidate bucket
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:SCOOP = Join-Path $env:RUNNER_TEMP 'scoop'
+          $installer = Join-Path $env:RUNNER_TEMP 'install-scoop.ps1'
+          Invoke-WebRequest 'https://raw.githubusercontent.com/ScoopInstaller/Install/e983215f03f87e63e341337fe106fb5fc9c35bd1/install.ps1' -OutFile $installer
+          & $installer -ScoopDir $env:SCOOP
+          $shimPath = Join-Path $env:SCOOP 'shims'
+          $env:PATH = "$shimPath;$env:PATH"
+          "SCOOP=$env:SCOOP" >> $env:GITHUB_ENV
+          $shimPath >> $env:GITHUB_PATH
+          scoop bucket add extras
+          if ($LASTEXITCODE -ne 0) { throw 'Could not add the Extras dependency bucket' }
+          $bucket = Join-Path $env:SCOOP 'buckets/nanonative'
+          if ($env:GITHUB_REF -eq 'refs/heads/main') {
+            scoop bucket add nanonative "https://github.com/$env:GITHUB_REPOSITORY.git"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not add the public bucket' }
+            if ((git -C $bucket rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Public bucket advanced after this run was queued' }
+          } else {
+            # Scoop's public bucket command accepts a hosted Git URL. Test the
+            # candidate checkout in the same disposable bucket directory.
+            git clone -q -- $env:GITHUB_WORKSPACE $bucket
+            if ($LASTEXITCODE -ne 0) { throw 'Could not clone the candidate bucket' }
+          }
+          if (!(Test-Path -LiteralPath (Join-Path $bucket 'bucket/podlord.json'))) {
+            throw 'Could not open the tested revision in Scoop'
+          }
+      - name: Exercise the installed release executables
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($app in @('podlord', 'squadspeak')) {
+            $manifest = Get-Content -Raw "bucket/$app.json" | ConvertFrom-Json
+            # Keep the candidate revision fixed for the duration of this test.
+            scoop install --no-update-scoop "nanonative/$app"
+            if ($LASTEXITCODE -ne 0) { throw "Scoop install failed for $app" }
+            $directory = Join-Path $env:SCOOP "apps/$app/current"
+            $exe = Join-Path $directory $manifest.architecture.'64bit'.shortcuts[0][0]
+            if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Missing installed executable for $app" }
+            $start = [Diagnostics.ProcessStartInfo]::new($exe)
+            $start.WorkingDirectory = Split-Path -Parent $exe
+            $start.UseShellExecute = $false
+            $start.RedirectStandardOutput = $true
+            $start.RedirectStandardError = $true
+            $start.Environment['PATH'] = "$env:SystemRoot\System32;$env:SystemRoot"
+            $start.ArgumentList.Add('--version')
+            $process = [Diagnostics.Process]::Start($start)
+            try {
+              $stdout = $process.StandardOutput.ReadToEndAsync()
+              $stderr = $process.StandardError.ReadToEndAsync()
+              if (!$process.WaitForExit(30000)) { throw "$app did not report its version" }
+              $reported = $stdout.GetAwaiter().GetResult() + $stderr.GetAwaiter().GetResult()
+              if ($process.ExitCode -ne 0 -or $reported -notmatch [regex]::Escape($manifest.version)) {
+                throw "$app did not return the installed manifest version: $reported"
+              }
+            } finally {
+              if (!$process.HasExited) { $process.Kill() }
+              $process.Dispose()
+            }
+            scoop uninstall $app
+            if ($LASTEXITCODE -ne 0 -or (Test-Path -LiteralPath $directory)) {
+              throw "Scoop did not remove $app"
+            }
+          }
