@@ -32,10 +32,19 @@ jobs:
           $shimPath >> $env:GITHUB_PATH
           scoop bucket add extras
           if ($LASTEXITCODE -ne 0) { throw 'Could not add the Extras dependency bucket' }
-          git switch -c scoop-candidate
-          if ($LASTEXITCODE -ne 0) { throw 'Could not resolve the candidate Git checkout' }
-          scoop bucket add nanonative $env:GITHUB_WORKSPACE
-          if ($LASTEXITCODE -ne 0) { throw 'Could not add the candidate bucket' }
+          $bucket = Join-Path $env:SCOOP 'buckets/nanonative'
+          if ($env:GITHUB_REF -eq 'refs/heads/main') {
+            scoop bucket add nanonative "https://github.com/$env:GITHUB_REPOSITORY.git"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not add the public bucket' }
+            git -C $bucket switch --detach $env:GITHUB_SHA
+          } else {
+            # Scoop's public bucket command accepts a hosted Git URL. Test the
+            # candidate checkout in the same disposable bucket directory.
+            git clone -q -- $env:GITHUB_WORKSPACE $bucket
+          }
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath (Join-Path $bucket 'bucket/podlord.json'))) {
+            throw 'Could not open the tested revision in Scoop'
+          }
       - name: Exercise the installed release executables
         shell: pwsh
         run: |
