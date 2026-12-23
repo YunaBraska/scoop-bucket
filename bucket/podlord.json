@@ -1,12 +1,12 @@
 {
-    "version": "2026.12.8",
+    "version": "2026.12.15",
     "description": "Desktop app for exploring and troubleshooting Kubernetes clusters.",
     "homepage": "https://yunabraska.github.io/podlord/",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/YunaBraska/podlord/releases/download/2026.12.8/podlord-native-win-x64.zip",
-            "hash": "cc3d796e157ddd19895d1a9d47a9092ffa44db412eb61b98c16a43cc3836235b",
+            "url": "https://github.com/YunaBraska/podlord/releases/download/2026.12.15/podlord-native-win-x64.zip",
+            "hash": "945a9849eae6f06866068d3249fc3f5c245adfbfbb64b861b5ffd8d83d8e1120",
             "shortcuts": [["podlord-native.exe", "PodLord"]]
         }
     },
