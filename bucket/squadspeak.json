@@ -1,13 +1,13 @@
 {
-    "version": "2026.12.7",
+    "version": "2026.12.22",
     "description": "Self-hosted voice channels, chat and screen sharing with TeamSpeak 3 and Mumble support.",
     "homepage": "https://yunabraska.github.io/SquadSpeak/",
     "license": "GPL-3.0-only",
     "depends": "extras/vcredist2022",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/YunaBraska/SquadSpeak/releases/download/2026.12.7/squadspeak-windows-x86_64.zip",
-            "hash": "5e96a671506b3bcbd60b10125dd080837fc88a27f02717f69b16aee5841ccbd4",
+            "url": "https://github.com/YunaBraska/SquadSpeak/releases/download/2026.12.22/squadspeak-windows-x86_64.zip",
+            "hash": "6f7472b79071f865d34ce118c373ce78d622af8328b8867a83a6f21ad66be639",
             "shortcuts": [["bin\\squadspeak.exe", "Squad Speak"]]
         }
     },
