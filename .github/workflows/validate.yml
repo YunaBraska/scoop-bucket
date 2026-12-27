@@ -5,6 +5,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      revision:
+        description: Exact bucket commit for the release coordinator.
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -12,16 +18,25 @@ permissions:
 jobs:
   install:
     name: Install and remove both apps
+    # The coordinator tests its own draft directly, without passing a write token.
+    if: >-
+      !(github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository &&
+        startsWith(github.head_ref, 'bot/scoop-'))
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
+          repository: ${{ inputs.revision && 'YunaBraska/scoop-bucket' || github.repository }}
+          ref: ${{ inputs.revision || github.sha }}
           persist-credentials: false
       - name: Install Scoop and add the candidate bucket
+        env:
+          REVISION: ${{ inputs.revision || github.sha }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -ne $env:REVISION) { throw 'Unexpected bucket revision' }
           $env:SCOOP = Join-Path $env:RUNNER_TEMP 'scoop'
           $installer = Join-Path $env:RUNNER_TEMP 'install-scoop.ps1'
           Invoke-WebRequest 'https://raw.githubusercontent.com/ScoopInstaller/Install/e983215f03f87e63e341337fe106fb5fc9c35bd1/install.ps1' -OutFile $installer
@@ -33,16 +48,16 @@ jobs:
           scoop bucket add extras
           if ($LASTEXITCODE -ne 0) { throw 'Could not add the Extras dependency bucket' }
           $bucket = Join-Path $env:SCOOP 'buckets/nanonative'
-          if ($env:GITHUB_REF -eq 'refs/heads/main') {
+          if ($env:GITHUB_REPOSITORY -eq 'YunaBraska/scoop-bucket' -and $env:GITHUB_REF -eq 'refs/heads/main') {
             scoop bucket add nanonative "https://github.com/$env:GITHUB_REPOSITORY.git"
             if ($LASTEXITCODE -ne 0) { throw 'Could not add the public bucket' }
-            if ((git -C $bucket rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Public bucket advanced after this run was queued' }
           } else {
             # Scoop's public bucket command accepts a hosted Git URL. Test the
             # candidate checkout in the same disposable bucket directory.
             git clone -q -- $env:GITHUB_WORKSPACE $bucket
             if ($LASTEXITCODE -ne 0) { throw 'Could not clone the candidate bucket' }
           }
+          if ((git -C $bucket rev-parse HEAD) -ne $env:REVISION) { throw 'Installed bucket differs from the checked commit' }
           if (!(Test-Path -LiteralPath (Join-Path $bucket 'bucket/podlord.json'))) {
             throw 'Could not open the tested revision in Scoop'
           }
